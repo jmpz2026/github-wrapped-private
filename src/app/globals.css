@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/*
+ * Estilo tomado de git-wrapped.com (solo el estilo, no su código): cada slide es un color plano,
+ * sin degradados ni brillo; la profundidad sale de "fichas" giradas con sombra dura.
+ */
+@theme inline {
+  --color-ink: #0b0b0b;
+  --color-paper: #f6f4ee;
+  --color-green: #39d353;
+  --color-lime: #d4ff3f;
+  --color-pink: #ff4fb0;
+  --color-cobalt: #2e3bff;
+  --color-tangerine: #ff6a1f;
+  --color-lilac: #c9b3ff;
+  --font-display: var(--font-display);
+  --font-sans: var(--font-display);
+  --font-mono: var(--font-mono);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+html,
+body {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 700;
+  font-variation-settings: "wdth" 105;
+  letter-spacing: -0.02em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Titulares y números gigantes. */
+.display {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 900;
+  font-variation-settings: "wdth" 125;
+  letter-spacing: -0.06em;
+  line-height: 0.88;
+}
+
+/* Texto hueco: los días que no ganaron, el fondo de "git commit". */
+/* Relleno transparente sin tocar `color`: el trazo usa currentColor. */
+.outline-text {
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.5px currentColor;
+}
+
+/* Etiquetas en mono, mayúsculas. */
+.label {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-variation-settings: normal;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ficha: cuadrado girado con sombra dura sin desenfoque. */
+.chip {
+  border-radius: 16px;
+  rotate: -8deg;
+  box-shadow: 5px 5px 0 var(--color-ink);
+}
+
+.chip-lg {
+  border-radius: 28px;
+  box-shadow: 6px 6px 0 var(--color-ink);
+}
+
+/* El tamaño de los números gigantes se ajusta al ancho del contenedor. */
+.fit-box {
+  container-type: inline-size;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-lime);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
