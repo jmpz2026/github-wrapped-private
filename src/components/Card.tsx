@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { toBlob } from "html-to-image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { C, PERSONAS, WEEKDAYS, fgOn, monthName, num, repoLabel } from "@/lib/format";
@@ -87,25 +87,20 @@ export function CardStudio({ data, hidePrivate, onHidePrivate, onRestart, onExit
         <span>Desliza para cambiar el estilo</span>
       </div>
 
-      <motion.div
-        className="relative flex cursor-grab justify-center active:cursor-grabbing"
-        drag="x"
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.25}
-        onDragEnd={(_, info) => {
-          if (Math.abs(info.offset.x) > 48) step(info.offset.x < 0 ? 1 : -1);
-        }}
-      >
-        <FitWidth width={CARD_W}>
-          <div ref={ref} style={{ width: CARD_W }}>
-            {layout === "poster" ? (
-              <Poster data={data} themeId={themeId} hidePrivate={hidePrivate} />
-            ) : (
-              <Bento data={data} themeId={themeId} hidePrivate={hidePrivate} />
-            )}
-          </div>
-        </FitWidth>
-      </motion.div>
+      <Carousel index={layoutIdx} onStep={step} onPick={setLayoutIdx}>
+        {LAYOUTS.map((l, i) => (
+          <FitWidth key={l} width={CARD_W}>
+            {/* Solo la tarjeta activa se exporta. */}
+            <div ref={i === layoutIdx ? ref : undefined} style={{ width: CARD_W }}>
+              {l === "poster" ? (
+                <Poster data={data} themeId={themeId} hidePrivate={hidePrivate} />
+              ) : (
+                <Bento data={data} themeId={themeId} hidePrivate={hidePrivate} />
+              )}
+            </div>
+          </FitWidth>
+        ))}
+      </Carousel>
 
       <div className="relative flex items-center justify-center gap-3">
         <button type="button" onClick={() => step(-1)} aria-label="Estilo anterior" className="label px-2">
@@ -184,6 +179,79 @@ export function CardStudio({ data, hidePrivate, onHidePrivate, onRestart, onExit
 }
 
 const CARD_W = 340;
+/** Parte del ancho que ocupa la tarjeta activa; el resto deja asomar a las vecinas. */
+const SLOT = 0.8;
+const SLOT_GAP = 12;
+
+/**
+ * Pista horizontal con la tarjeta activa centrada y las vecinas asomando por los lados, más pequeñas
+ * y apagadas. Deslizar o tocar una vecina cambia de tarjeta.
+ */
+function Carousel({
+  index,
+  onStep,
+  onPick,
+  children,
+}: {
+  index: number;
+  onStep: (d: number) => void;
+  onPick: (i: number) => void;
+  children: React.ReactNode[];
+}) {
+  const reduce = useReducedMotion();
+  const box = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setW(el.clientWidth);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+
+  const slot = Math.min(CARD_W, w * SLOT);
+  const x = (w - slot) / 2 - index * (slot + SLOT_GAP);
+  const spring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 380, damping: 38 };
+
+  return (
+    // Sale del relleno lateral del panel para que las vecinas lleguen al borde del marco.
+    <div ref={box} className="relative -mx-5 overflow-hidden py-2">
+      <motion.div
+        className="flex cursor-grab items-center active:cursor-grabbing"
+        style={{ gap: SLOT_GAP, visibility: w ? "visible" : "hidden" }}
+        initial={false}
+        animate={{ x }}
+        transition={spring}
+        drag="x"
+        dragConstraints={{ left: x, right: x }}
+        dragElastic={0.25}
+        onDragEnd={(_, info) => {
+          if (Math.abs(info.offset.x) > 48) onStep(info.offset.x < 0 ? 1 : -1);
+        }}
+      >
+        {children.map((child, i) => {
+          const active = i === index;
+          return (
+            <motion.div
+              key={i}
+              className="shrink-0"
+              style={{ width: slot }}
+              initial={false}
+              animate={{ scale: active ? 1 : 0.9, opacity: active ? 1 : 0.45 }}
+              transition={spring}
+              onClick={active ? undefined : () => onPick(i)}
+              aria-hidden={!active}
+            >
+              {child}
+            </motion.div>
+          );
+        })}
+      </motion.div>
+    </div>
+  );
+}
 
 /**
  * Reduce la vista previa si el marco es más estrecho que la tarjeta. La escala va en un envoltorio,

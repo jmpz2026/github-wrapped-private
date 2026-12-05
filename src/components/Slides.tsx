@@ -142,6 +142,26 @@ function Big({
 }
 
 /** Fila de cuadritos que se encienden uno tras otro. */
+/** Fila de píldoras con borde del color del texto. Los `null` se omiten. */
+function Pills({ items }: { items: (string | null)[] }) {
+  const reduce = useReducedMotion();
+  return (
+    <div className="flex flex-wrap gap-2">
+      {items.filter((t): t is string => t !== null).map((t, i) => (
+        <motion.span
+          key={t}
+          className="label rounded-full border-[1.5px] border-current px-3 py-1.5"
+          initial={reduce ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, ease: EASE_OUT, delay: 0.9 + i * 0.08 }}
+        >
+          {t}
+        </motion.span>
+      ))}
+    </div>
+  );
+}
+
 function Squares({ n, color, size = 22 }: { n: number; color: string; size?: number }) {
   const reduce = useReducedMotion();
   return (
@@ -252,6 +272,12 @@ export function buildSlides(w: Wrapped, hidePrivate: boolean): Slide[] {
             </Big>
             <p className="text-[28px] leading-[1.05]">días seguidos.</p>
             <Squares n={Math.min(s.longest, 14)} color={C.lime} size={18} />
+            <Pills
+              items={[
+                s.current > 0 ? `Racha actual · ${num(s.current)} ${s.current === 1 ? "día" : "días"}` : null,
+                `${num(w.activeDays)} ${w.activeDays === 1 ? "día activo" : "días activos"}`,
+              ]}
+            />
           </Roll>
         </Frame>
       ),

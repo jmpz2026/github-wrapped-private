@@ -1,4 +1,4 @@
-# private-wrapped
+# github-wrapped-private
 
 Tu año en GitHub contado como una historia, **con tus repos privados incluidos**.
 
@@ -16,8 +16,8 @@ Nada sale de tu ordenador: el token se queda en el servidor local y los datos se
 ## Uso
 
 ```bash
-git clone https://github.com/<tu-usuario>/private-wrapped.git
-cd private-wrapped
+git clone https://github.com/jmpz2026/github-wrapped-private.git
+cd github-wrapped-private
 npm install
 npm run dev
 ```

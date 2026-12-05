@@ -1,4 +1,4 @@
-# private-wrapped
+# github-wrapped-private
 
 GitHub Wrapped local que cuenta también los repos privados. Next.js 16 (App Router, Turbopack), React 19, Tailwind 4, Framer Motion, Vitest. Interfaz y textos en español.
 
