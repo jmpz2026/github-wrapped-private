@@ -5,6 +5,7 @@ import {
   hourHistogram,
   monthTotals,
   persona,
+  uniqueCommitDates,
   weekdayTotals,
   weightedLanguages,
 } from "./stats";
@@ -112,5 +113,23 @@ describe("weightedLanguages", () => {
     expect(langs[0].name).toBe("Java");
     expect(langs[0].share).toBeCloseTo(0.95);
     expect(langs[1].share).toBeCloseTo(0.05);
+  });
+});
+
+describe("uniqueCommitDates", () => {
+  it("quita el mismo commit visto en varias ramas o reescrito por un rebase", () => {
+    const a = { authoredDate: "2026-03-01T10:00:00Z", messageHeadline: "feat: a" };
+    const b = { authoredDate: "2026-03-01T11:00:00Z", messageHeadline: "fix: b" };
+    expect(uniqueCommitDates([a, b, { ...a }, b])).toEqual([a.authoredDate, b.authoredDate]);
+  });
+
+  it("mantiene commits distintos con la misma fecha", () => {
+    const d = "2026-03-01T10:00:00Z";
+    expect(
+      uniqueCommitDates([
+        { authoredDate: d, messageHeadline: "uno" },
+        { authoredDate: d, messageHeadline: "dos" },
+      ]),
+    ).toEqual([d, d]);
   });
 });

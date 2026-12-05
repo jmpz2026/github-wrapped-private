@@ -129,3 +129,24 @@ export function weightedLanguages(repos: RepoLanguages[], top = 6): LanguageStat
     .sort((a, b) => b.share - a.share)
     .slice(0, top);
 }
+
+export interface ScannedCommit {
+  authoredDate: string;
+  messageHeadline: string;
+}
+
+/**
+ * Fechas de commits únicos. Un mismo commit aparece en varias ramas, y tras un rebase o un
+ * cherry-pick cambia de SHA pero conserva fecha de autor y título: esa pareja es la clave.
+ */
+export function uniqueCommitDates(commits: ScannedCommit[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of commits) {
+    const key = `${c.authoredDate}\u0000${c.messageHeadline}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(c.authoredDate);
+  }
+  return out;
+}

@@ -7,14 +7,17 @@ import {
   monthTotals,
   persona,
   weekdayTotals,
+  uniqueCommitDates,
   weightedLanguages,
   type RepoLanguages,
+  type ScannedCommit,
 } from "./stats";
 import type { Day, RepoStat, Wrapped } from "./types";
 
 const API = "https://api.github.com";
 const HISTORY_BATCH = 10; // repos por consulta de historial
 const MAX_PAGES_PER_REPO = 50; // 5000 commits por repo y año como tope
+const MAX_BRANCHES = 50; // ramas por repo, las de commit más reciente
 
 let cachedToken: string | null = null;
 
@@ -230,65 +233,116 @@ async function reposPushedSince(start: string): Promise<RepoMeta[]> {
 interface HistoryPage {
   totalCount: number;
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
-  nodes: { authoredDate: string }[];
+  nodes: ScannedCommit[];
 }
 
-type HistoryNode = {
-  defaultBranchRef: { target: { history?: HistoryPage } } | null;
-} | null;
+type HistoryTarget = { target: { history?: HistoryPage } } | null;
+type HistoryNode = { defaultBranchRef?: HistoryTarget; target?: { history?: HistoryPage } } | null;
 
-function historyFragment(alias: string, id: string, after: string | null): string {
+/** Lo que se escanea: la rama por defecto de un repo o una rama concreta (`Ref`). */
+interface ScanTarget {
+  repo: string; // nameWithOwner, para agrupar
+  id: string;
+  kind: "repo" | "ref";
+}
+
+function historyFragment(alias: string, t: ScanTarget, after: string | null): string {
   const cursor = after ? `, after: ${JSON.stringify(after)}` : "";
-  return `${alias}: node(id: ${JSON.stringify(id)}) {
-    ... on Repository { defaultBranchRef { target { ... on Commit {
+  const history = `target { ... on Commit {
       history(first: 100, since: $since, until: $until, author: { id: $author }${cursor}) {
-        totalCount pageInfo { hasNextPage endCursor } nodes { authoredDate }
+        totalCount pageInfo { hasNextPage endCursor } nodes { authoredDate messageHeadline }
       }
-    } } } }
-  }`;
+    } }`;
+  const body = t.kind === "repo" ? `... on Repository { defaultBranchRef { ${history} } }` : `... on Ref { ${history} }`;
+  return `${alias}: node(id: ${JSON.stringify(t.id)}) { ${body} }`;
 }
 
 async function historyBatch(
-  items: { id: string; after: string | null }[],
+  items: { target: ScanTarget; after: string | null }[],
   vars: { since: string; until: string; author: string },
 ): Promise<(HistoryPage | null)[]> {
-  const body = items.map((it, i) => historyFragment(`r${i}`, it.id, it.after)).join("\n");
+  const body = items.map((it, i) => historyFragment(`r${i}`, it.target, it.after)).join("\n");
   const query = `query($since: GitTimestamp!, $until: GitTimestamp!, $author: ID!) {\n${body}\n}`;
   const data = await gql<Record<string, HistoryNode>>(query, vars);
-  return items.map((_, i) => data[`r${i}`]?.defaultBranchRef?.target.history ?? null);
+  return items.map((it, i) => {
+    const node = data[`r${i}`];
+    const target = it.target.kind === "repo" ? node?.defaultBranchRef?.target : node?.target;
+    return target?.history ?? null;
+  });
 }
 
-/** Fechas (authoredDate) de los commits del usuario en cada repo, rama por defecto. */
+/** Commits del usuario en cada objetivo, agrupados por repo (pueden repetirse entre ramas). */
 async function scanCommits(
-  repos: RepoMeta[],
+  targets: ScanTarget[],
   vars: { since: string; until: string; author: string },
-): Promise<Map<string, string[]>> {
-  const dates = new Map<string, string[]>();
-  const pending: { repo: RepoMeta; after: string | null; pages: number }[] = repos.map((repo) => ({
-    repo,
+): Promise<Map<string, ScannedCommit[]>> {
+  const commits = new Map<string, ScannedCommit[]>();
+  const pending: { target: ScanTarget; after: string | null; pages: number }[] = targets.map((target) => ({
+    target,
     after: null,
     pages: 0,
   }));
 
   while (pending.length > 0) {
     const batch = pending.splice(0, HISTORY_BATCH);
-    const pages = await historyBatch(
-      batch.map((b) => ({ id: b.repo.id, after: b.after })),
-      vars,
-    );
+    const pages = await historyBatch(batch, vars);
     batch.forEach((b, i) => {
       const page = pages[i];
-      if (!page) return; // repo vacío
-      const list = dates.get(b.repo.nameWithOwner) ?? [];
-      for (const n of page.nodes) list.push(n.authoredDate);
-      dates.set(b.repo.nameWithOwner, list);
+      if (!page) return; // repo vacío o rama borrada
+      const list = commits.get(b.target.repo) ?? [];
+      list.push(...page.nodes);
+      commits.set(b.target.repo, list);
       b.pages++;
       if (page.pageInfo.hasNextPage && b.pages < MAX_PAGES_PER_REPO) {
         pending.push({ ...b, after: page.pageInfo.endCursor });
       }
     });
   }
-  return dates;
+  return commits;
+}
+
+interface BranchNode {
+  defaultBranchRef: { name: string } | null;
+  refs: {
+    nodes: {
+      id: string;
+      name: string;
+      target: { committedDate?: string } | null;
+      associatedPullRequests: { totalCount: number };
+    }[];
+  } | null;
+}
+
+/**
+ * Ramas que no son la por defecto, con commits desde `since` y sin PR mergeado. Las mergeadas se
+ * saltan: si fue squash o rebase sus commits ya están en la rama por defecto con otro SHA.
+ */
+async function extraBranches(repos: RepoMeta[], since: string): Promise<ScanTarget[]> {
+  const out: ScanTarget[] = [];
+  for (let i = 0; i < repos.length; i += HISTORY_BATCH) {
+    const batch = repos.slice(i, i + HISTORY_BATCH);
+    const body = batch
+      .map(
+        (r, j) => `r${j}: node(id: ${JSON.stringify(r.id)}) { ... on Repository {
+      defaultBranchRef { name }
+      refs(refPrefix: "refs/heads/", first: ${MAX_BRANCHES}, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
+        nodes { id name target { ... on Commit { committedDate } } associatedPullRequests(states: MERGED) { totalCount } }
+      }
+    } }`,
+      )
+      .join("\n");
+    const data = await gql<Record<string, BranchNode | null>>(`query {\n${body}\n}`);
+    batch.forEach((r, j) => {
+      const node = data[`r${j}`];
+      for (const ref of node?.refs?.nodes ?? []) {
+        if (ref.name === node?.defaultBranchRef?.name) continue;
+        if (!ref.target?.committedDate || ref.target.committedDate < since) continue;
+        if (ref.associatedPullRequests.totalCount > 0) continue;
+        out.push({ repo: r.nameWithOwner, id: ref.id, kind: "ref" });
+      }
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -310,11 +364,16 @@ export async function buildWrapped(year: number): Promise<Wrapped> {
     githubCommitCounts(year, until, tz),
     reposPushedSince(since),
   ]);
-  const scanned = await scanCommits(repoMetas, {
+  // Privados: rama por defecto y el resto de ramas vivas. Públicos: solo la por defecto, porque
+  // ahí manda la cifra de GitHub, que tampoco cuenta otras ramas.
+  const branches = await extraBranches(
+    repoMetas.filter((r) => r.isPrivate),
     since,
-    until: until.toISOString(),
-    author: v.id,
-  });
+  );
+  const scanned = await scanCommits(
+    [...repoMetas.map((r): ScanTarget => ({ repo: r.nameWithOwner, id: r.id, kind: "repo" })), ...branches],
+    { since, until: until.toISOString(), author: v.id },
+  );
 
   // Commits privados escaneados, por día local.
   const scanPrivateByDay = new Map<string, number>();
@@ -323,7 +382,9 @@ export async function buildWrapped(year: number): Promise<Wrapped> {
   const langInput: RepoLanguages[] = [];
 
   for (const meta of repoMetas) {
-    const list = (scanned.get(meta.nameWithOwner) ?? []).filter((d) => localDate(d, tz).startsWith(String(year)));
+    const list = uniqueCommitDates(scanned.get(meta.nameWithOwner) ?? []).filter((d) =>
+      localDate(d, tz).startsWith(String(year)),
+    );
     allDates.push(...list);
     // Público: manda el número de GitHub; si GitHub no lo contó, el escaneo.
     const commits = meta.isPrivate ? list.length : (gh.publicByRepo.get(meta.nameWithOwner) ?? list.length);

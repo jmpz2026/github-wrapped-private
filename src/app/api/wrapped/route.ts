@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     return Response.json({ error: `Año inválido. Usa uno entre 2008 y ${now}.` }, { status: 400 });
   }
 
-  const file = path.join(CACHE_DIR, `wrapped-${year}.json`);
+  const file = path.join(CACHE_DIR, `wrapped-v2-${year}.json`);
   if (!refresh) {
     try {
       const s = await stat(file);
