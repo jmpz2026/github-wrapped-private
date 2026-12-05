@@ -290,7 +290,7 @@ function Confetti() {
     const colors = [C.green, C.lime, C.pink, C.cobalt, C.tangerine, C.lilac];
     return Array.from({ length: 16 }, (_, i) => ({
       left: (i * 37 + 11) % 100,
-      top: (i * 53 + 7) % 100,
+      top: 8 + ((i * 53 + 7) % 100) * 0.9, // por debajo de la fila "Desliza para cambiar el estilo"
       size: 6 + ((i * 7) % 9),
       rot: (i * 29) % 90,
       color: colors[i % colors.length],

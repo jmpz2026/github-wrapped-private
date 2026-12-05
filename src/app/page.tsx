@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Heatmap } from "@/components/Heatmap";
 import { Story } from "@/components/Story";
+import { demoWrapped } from "@/lib/demo";
 import type { Wrapped } from "@/lib/types";
 
 const THIS_YEAR = new Date().getFullYear();
@@ -27,6 +28,8 @@ export default function Home() {
   const [state, setState] = useState<State>({ kind: "idle" });
 
   async function load(refresh = false) {
+    // `?demo=1` usa siempre el año inventado (capturas del README, pruebas sin token).
+    if (new URLSearchParams(window.location.search).has("demo")) return showDemo();
     setState({ kind: "loading", year });
     try {
       const res = await fetch(`/api/wrapped?year=${year}${refresh ? "&refresh=1" : ""}`);
@@ -36,6 +39,10 @@ export default function Home() {
     } catch (e) {
       setState({ kind: "error", message: e instanceof Error ? e.message : String(e) });
     }
+  }
+
+  function showDemo() {
+    setState({ kind: "ready", data: demoWrapped(year) });
   }
 
   if (state.kind === "ready") {
@@ -103,6 +110,14 @@ export default function Home() {
           className="label px-2 py-3 text-paper/60 underline disabled:opacity-60"
         >
           Volver a leer desde GitHub
+        </button>
+        <button
+          type="button"
+          onClick={showDemo}
+          disabled={loading}
+          className="label px-2 py-3 text-paper/60 underline disabled:opacity-60"
+        >
+          Ver una demo
         </button>
       </form>
 

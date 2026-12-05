@@ -12,9 +12,10 @@ GitHub Wrapped local que cuenta también los repos privados. Next.js 16 (App Rou
 
 ## Mapa
 
-- `src/lib/github.ts`: lee GitHub (GraphQL y REST) con el token del servidor. Los repos públicos usan las cifras de GitHub. Los privados se cuentan escaneando el historial de la rama por defecto (`history(author:)`), porque GitHub a menudo no los cuenta como contribuciones; se resta lo privado que GitHub ya contó para no duplicar.
+- `src/lib/github.ts`: lee GitHub (GraphQL y REST) con el token del servidor. Los repos públicos usan las cifras de GitHub. Los privados se cuentan escaneando el historial (`history(author:)`) de la rama por defecto y de las demás ramas vivas sin PR mergeado, porque GitHub a menudo no los cuenta como contribuciones. Los duplicados entre ramas se quitan con `uniqueCommitDates` (fecha de autor + título) y se resta lo privado que GitHub ya contó.
 - `src/lib/stats.ts`: funciones puras (rachas, meses, días, horas, perfil, lenguajes). Tienen tests en `stats.test.ts`; añade uno por cada cambio aquí.
 - `src/app/api/wrapped/route.ts`: `GET /api/wrapped?year=&refresh=1`. Caché en disco en `.cache/`. Rechaza hosts que no sean localhost.
+- `src/lib/demo.ts`: año inventado con semilla fija para `?demo=1` y el botón "Ver una demo" (capturas del README, pruebas sin token). Si añades un campo a `Wrapped`, rellénalo también aquí.
 - `src/lib/types.ts`: forma del JSON `Wrapped` que comparten servidor y cliente.
 - `src/lib/format.ts`: textos (meses, días, perfiles), paleta `C` y `fgOn` (texto claro u oscuro según el fondo).
 - `src/components/Story.tsx`: marco, temporizador pausable, toques y gestos, transición entre slides y cabecera.
