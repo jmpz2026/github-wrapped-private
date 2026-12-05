@@ -6,6 +6,8 @@ import type { Day } from "@/lib/types";
 
 const CELL = 11;
 const GAP = 3;
+/** Separación entre los dos semestres con `split`. */
+const BLOCK_GAP = 10;
 
 function level(n: number, max: number): number {
   if (n <= 0) return 0;
@@ -23,6 +25,8 @@ interface Props {
   emptyColor?: string;
   /** Muestra primero solo lo público y después enciende lo privado. */
   reveal?: boolean;
+  /** Parte el año en dos bloques apilados: celdas el doble de grandes en un marco estrecho. */
+  split?: boolean;
   className?: string;
 }
 
@@ -37,6 +41,7 @@ export function Heatmap({
   privateColor = "#D4FF3F",
   emptyColor = "#1d1d1b",
   reveal = false,
+  split = false,
   className,
 }: Props) {
   const reduce = useReducedMotion();
@@ -61,10 +66,13 @@ export function Heatmap({
     return byDate.get(date) ?? { date, total: 0, privateCommits: 0 };
   });
   const weeks = Math.ceil((offset + yearLength) / 7);
+  const cols = split ? Math.ceil(weeks / 2) : weeks;
+  const blockH = 7 * (CELL + GAP) - GAP;
+  const blocks = split ? 2 : 1;
 
   return (
     <svg
-      viewBox={`0 0 ${weeks * (CELL + GAP) - GAP} ${7 * (CELL + GAP) - GAP}`}
+      viewBox={`0 0 ${cols * (CELL + GAP) - GAP} ${blocks * blockH + (blocks - 1) * BLOCK_GAP}`}
       className={className}
       role="img"
       aria-label={`Calendario de ${year}: cada día lleva el color de lo que dominó, público o privado`}
@@ -74,6 +82,7 @@ export function Heatmap({
           offset + Math.round((Date.parse(d.date + "T00:00:00Z") - jan1.getTime()) / 86_400_000);
         const week = Math.floor(idx / 7);
         const dow = idx % 7;
+        const block = Math.floor(week / cols);
         const pub = d.total - d.privateCommits;
         const privateWins = d.privateCommits > pub;
         // Antes de encender: solo se ve lo público.
@@ -83,8 +92,8 @@ export function Heatmap({
         return (
           <motion.rect
             key={d.date}
-            x={week * (CELL + GAP)}
-            y={dow * (CELL + GAP)}
+            x={(week % cols) * (CELL + GAP)}
+            y={block * (blockH + BLOCK_GAP) + dow * (CELL + GAP)}
             width={CELL}
             height={CELL}
             rx={2}

@@ -501,8 +501,8 @@ export function buildSlides(w: Wrapped, hidePrivate: boolean): Slide[] {
         label="Calendario"
         foot={
           <span className="flex gap-5">
-            <span><span className="mr-2 inline-block h-2.5 w-2.5 rounded-[2px] bg-ink" />Más público</span>
-            <span><span className="mr-2 inline-block h-2.5 w-2.5 rounded-[2px] bg-paper" />Más privado</span>
+            <span className="whitespace-nowrap"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-[2px] bg-ink" />Más público</span>
+            <span className="whitespace-nowrap"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-[2px] bg-paper" />Más privado</span>
           </span>
         }
       >
@@ -517,6 +517,7 @@ export function buildSlides(w: Wrapped, hidePrivate: boolean): Slide[] {
         <Heatmap
           days={w.days}
           reveal
+          split
           publicColor={C.ink}
           privateColor={C.paper}
           emptyColor="#2fae45"
